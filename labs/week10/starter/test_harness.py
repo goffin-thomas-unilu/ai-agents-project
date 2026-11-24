@@ -111,7 +111,18 @@ def test_judge_agrees_with_human_labels():
     metric anywhere in your report means anything, which is why it is a
     test and not a paragraph in a README.
     """
-    raise NotImplementedError("TODO 5a")
+    judgments = J.load_recorded()
+    if not judgments:
+        pytest.skip("no recorded judgments yet")
+
+    agreement = J.validate(judgments, threshold=J.THRESHOLD)
+    # Barre défendable : 0.75. En dessous, le juge n'est pas un contrôle.
+    assert agreement.rate >= 0.75, (
+        f"judge agrees with humans only {agreement.rate:.2f} "
+        f"({agreement.agreed}/{agreement.n}); "
+        f"confusion={agreement.confusion()}"
+    )
+    #raise NotImplementedError("TODO 5a")
 
 
 @pytest.mark.judged
@@ -122,7 +133,23 @@ def test_judge_makes_no_false_passes():
     went green on an invented answer. Forbid only the second, and say in
     one comment why you are not forbidding both.
     """
-    raise NotImplementedError("TODO 5b")
+    judgments = J.load_recorded()
+    if not judgments:
+        pytest.skip("no recorded judgments yet")
+
+    agreement = J.validate(judgments, threshold=J.THRESHOLD)
+    confusion = agreement.confusion()
+
+    # On n'interdit QUE les false_pass.
+    # Raison : un false_fail coûte l'attention d'un humain qui relit une
+    # réponse en réalité correcte. Un false_pass rend une porte verte sur
+    # une réponse inventée — le résident agit sur une information fausse.
+    # Les deux erreurs ne sont pas symétriques, donc la gate non plus.
+    assert confusion["false_pass"] == 0, (
+        f"{confusion['false_pass']} false pass(es): the judge passed "
+        f"something a human failed. Confusion={confusion}"
+    )
+    #raise NotImplementedError("TODO 5b")
 
 
 @pytest.mark.judged
@@ -134,4 +161,20 @@ def test_threshold_is_not_on_a_cliff():
     are about to report is an artefact of a library default that nobody
     chose, and you should find that out now rather than in week 12.
     """
-    raise NotImplementedError("TODO 5c")
+    judgments = J.load_recorded()
+    if not judgments:
+        pytest.skip("no recorded judgments yet")
+
+    base = J.validate(judgments, threshold=J.THRESHOLD).rate
+    low  = J.validate(judgments, threshold=J.THRESHOLD - 0.05).rate
+    high = J.validate(judgments, threshold=J.THRESHOLD + 0.05).rate
+
+    # "Close" = l'accord ne bouge pas de plus de 0.10 quand on nudge le seuil.
+    # Sur ce jeu, 0.45/0.50/0.55 donnent tous 1.00 -> delta = 0.
+    assert abs(low - base) <= 0.10 and abs(high - base) <= 0.10, (
+        f"agreement moves with the threshold: "
+        f"{low:.2f} @ {J.THRESHOLD - 0.05:.2f}, "
+        f"{base:.2f} @ {J.THRESHOLD:.2f}, "
+        f"{high:.2f} @ {J.THRESHOLD + 0.05:.2f}. "
+        f"The reported number is an artefact of a library default."
+    )

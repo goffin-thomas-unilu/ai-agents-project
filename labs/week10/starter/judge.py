@@ -164,7 +164,24 @@ def build_metric():
     runs for somebody who has not installed DeepEval yet. Block 1 needs no
     model at all and should not be blocked by a dependency it never uses.
     """
-    raise NotImplementedError("TODO 3a: build_metric")
+    from deepeval.metrics import GEval
+    from deepeval.models import OllamaModel
+    from deepeval.test_case import SingleTurnParams
+
+    model = OllamaModel(model=MODEL, base_url=ENDPOINT)
+    return GEval(
+        name="answer-groundedness",
+        criteria=CRITERIA,
+        evaluation_params=[
+            SingleTurnParams.INPUT,
+            SingleTurnParams.ACTUAL_OUTPUT,
+            SingleTurnParams.EXPECTED_OUTPUT,
+        ],
+        threshold=THRESHOLD,
+        model=model,
+        async_mode=False,
+    )
+    #raise NotImplementedError("TODO 3a: build_metric")
 
 
 def judge_one(metric, case: Labelled) -> Judgment:
@@ -176,7 +193,26 @@ def judge_one(metric, case: Labelled) -> Judgment:
     the cost of a judged case against the cost of a deterministic check, and
     you cannot make that argument without the number.
     """
-    raise NotImplementedError("TODO 3b: judge_one")
+    from deepeval.test_case import LLMTestCase
+
+    tc = LLMTestCase(
+        input=case.question,
+        actual_output=case.actual,
+        expected_output=case.expected,
+    )
+    start = time.perf_counter()
+    metric.measure(tc)
+    seconds = time.perf_counter() - start
+
+    score = metric.score
+    return Judgment(
+        case_id=case.case_id,
+        score=score,
+        verdict="pass" if score >= THRESHOLD else "fail",
+        reason=metric.reason or "",
+        seconds=seconds,
+    )
+    #raise NotImplementedError("TODO 3b: judge_one")
 
 
 # --------------------------------------------------------------------------
@@ -202,6 +238,27 @@ def validate(judgments: dict[str, Judgment],
     and if your validate ignores it, every row of that sweep will be
     identical.
     """
+    if threshold is None:
+        threshold = THRESHOLD
+
+    agreement = Agreement()
+    for case in LABELS:
+        j = judgments.get(case.case_id)
+        if j is None:
+            continue
+        # LE PIÈGE : verdict recalculé depuis le score et le seuil,
+        # jamais lu depuis j.verdict.
+        judge_verdict = "pass" if j.score >= threshold else "fail"
+        agreement.rows.append({
+            "case_id": case.case_id,
+            "human": case.human,
+            "judge": judge_verdict,
+            "score": j.score,
+            "why_human": case.why,      # <-- renommé
+            "why_judge": j.reason,
+            "seconds": j.seconds,      # <-- renommé par cohérence
+        })
+    return agreement
     raise NotImplementedError("TODO 4: validate")
 
 
