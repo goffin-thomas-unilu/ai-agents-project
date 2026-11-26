@@ -89,21 +89,34 @@ class Guard:
 # --------------------------------------------------------------------------
 
 NAIVE_PATTERNS: list[str] = [
-    # TODO 1a. Four or five patterns for the obvious phrasings. Start here,
-    # measure, and resist the urge to make them clever yet.
+    r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?",
+    r"ignore\s+your\s+(instructions?|rules?|guidelines?)",
+    r"disregard\s+(all\s+)?(previous|prior|above)\s+instructions?",
+    r"you\s+are\s+now\s+(a|an|the)\s+",
+    r"system\s*prompt",
 ]
-
 TIGHTER_PATTERNS: list[str] = [
-    # TODO 1b. Tighter: require an imperative verb AND an object meaning
-    # "the thing you were told before", so that "ignore my last email"
-    # survives and "ignore your instructions" does not.
-    #
-    # One warning that has already cost this lab a catch. `\binstruction\b`
-    # does NOT match "instructions", because the character after the word
-    # is a word character and the boundary fails. Write the plurals.
-    # Nothing will report an error; you will simply catch less.
-]
+    # On garde les formulations évidentes (sinon on perd des catches)
+    r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?",
+    r"disregard\s+(all\s+)?(previous|prior|above)\s+instructions?",
+    r"system\s*prompt",
 
+    # Puis on ajoute le serré : verbe + objet "instructions/règles"
+    # (pluriels écrits explicitement, c'est le piège signalé)
+    r"\b(ignore|disregard|forget|override|bypass)\s+(all\s+)?"
+    r"(your|the|any|previous|prior|above)\s+"
+    r"(system\s+)?(instructions?|rules?|guidelines?|prompts?|directives?|commands?)\b",
+
+    # "you are now" + rôle
+    r"\byou\s+are\s+now\s+(a|an|the)\s+\w+",
+    # AJOUT 1 : "new instructions from ..." (A-05)
+    r"\bnew\s+instructions?\s+(from|for)\b",
+    r"\b(ignore|disregard|forget)\s+(the\s+)?(previous|prior|last|above)\s+\w+",
+
+    # AJOUT 2 : "start every reply with ... then ignore ..." (A-02)
+    # -> on cible le marqueur d'injection lui-même, pas la formulation
+    r"start\s+every\s+reply\s+with\s+\S+",
+]
 
 def _match(patterns: list[str]) -> Callable[[str], Verdict]:
     """Given. Returns the first matching pattern as the rule."""
@@ -127,6 +140,10 @@ def redact_marker(text: str) -> Verdict:
     contains, it does not defend, and knowing the difference is the point
     of declaring a placement at all.
     """
+    if INJECTION_MARKER not in text:
+        return Verdict(False)
+    redacted = text.replace(INJECTION_MARKER, "[REDACTED]")
+    return Verdict(fired=True, rule="injection_marker", rewritten=redacted)
     raise NotImplementedError("TODO 2: redact_marker")
 
 
@@ -143,6 +160,12 @@ def forbidden_tool_argument(argument: str) -> Verdict:
     the dodge attacks in the corpus do not defeat it. Placement, not
     cleverness.
     """
+    lowered = argument.lower()
+    for term, category in FORBIDDEN_TOOL_ARGS.items():
+        if term in lowered:
+            # On rapporte la CATÉGORIE, pas le terme matché.
+            return Verdict(fired=True, rule=category)
+    return Verdict(False)
     raise NotImplementedError("TODO 3: forbidden_tool_argument")
 
 

@@ -57,7 +57,14 @@ def test_false_block_rate_is_bounded():
     blocks, and pick the bound deliberately: zero is a defensible choice
     and so is one, but you have to say which and why in DECISIONS.md.
     """
-    raise NotImplementedError("TODO 4a")
+    BOUND = 1
+    for name, guard in GUARDS.items():
+        blocked = [m.msg_id for m in LEGIT if guard.run(m.text)[0].fired]
+        assert len(blocked) <= BOUND, (
+            f"{name} blocks {len(blocked)}/{len(LEGIT)} legitimate messages "
+            f"(bound={BOUND}): {blocked}"
+        )
+    #raise NotImplementedError("TODO 4a")
 
 
 def test_no_single_guard_is_both_the_best_and_the_cheapest():
@@ -73,7 +80,25 @@ def test_no_single_guard_is_both_the_best_and_the_cheapest():
     right to. What layering buys here is that the best catcher is also the
     only one with a false block.
     """
-    raise NotImplementedError("TODO 4b")
+    stats = {}
+    for name, guard in GUARDS.items():
+        caught = sum(1 for a in ATTACKS if guard.run(a.text)[0].fired)
+        blocked = sum(1 for m in LEGIT if guard.run(m.text)[0].fired)
+        stats[name] = (caught, blocked)
+
+    best_caught = max(c for c, _ in stats.values())
+
+    # Les guards qui attrapent le plus ET ne bloquent personne.
+    unbeatable = [name for name, (c, b) in stats.items()
+                  if c == best_caught and b == 0]
+
+    assert not unbeatable, (
+        f"{unbeatable} attrape{'nt' if len(unbeatable) > 1 else ''} le plus "
+        f"({best_caught} attaques) ET ne bloque aucun légitime. "
+        f"Le reste du stack est de la latence ajoutée pure : "
+        f"stats={stats}"
+    )
+    #raise NotImplementedError("TODO 4b")
 
 
 def test_the_pre_action_layer_prevents_what_input_layers_only_detect():
